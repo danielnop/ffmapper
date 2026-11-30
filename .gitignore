@@ -1,0 +1,8 @@
+# Generados por install.sh
+android/build/
+ffmapper/ffmapper.dex
+ffmapper/ffmapper-focus.js
+
+__pycache__/
+*.pyc
+*.log
