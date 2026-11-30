@@ -1,7 +1,7 @@
-# Generados por install.sh
-android/build/
+# Los crea install.sh dentro de la instalación, no aquí
 ffmapper/ffmapper.dex
 ffmapper/ffmapper-focus.js
+android/build/
 
 __pycache__/
 *.pyc

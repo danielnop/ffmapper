@@ -9,6 +9,8 @@ import os
 import shutil
 import uuid
 
+from . import layout
+
 CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "ffmapper")
 PROFILE_PATH = os.path.join(CONFIG_DIR, "freefire.json")
 
@@ -70,19 +72,24 @@ def new_control(kind, x=0.5, y=0.5):
     return c
 
 
-def _tap(key, x, y):
-    c = new_control("tap", x / 1366, y / 768)
-    c["key"] = key
-    return c
+def default_profile(w=layout.BASE_W, h=layout.BASE_H):
+    """Distribución de partida para una pantalla de w x h, calibrada con un HUD personalizado a 1366x768.
+    Si tu HUD es distinto, mueve los controles con 'Editar' (tecla /)."""
+    def at(x, y):
+        return layout.fraction(x, y, w, h)
 
+    def _tap(key, x, y):
+        c = new_control("tap", *at(x, y))
+        c["key"] = key
+        return c
 
-def default_profile():
-    """Distribución calibrada con el HUD 1 personalizado del jugador (1366x768).
-    Si cambias el HUD en el juego, mueve los controles con 'Editar' (tecla /)."""
     aim = new_control("aim", 680 / 1366, 250 / 768)       # centro de la zona sin botones (cielo)
-    aim["fire_x"], aim["fire_y"] = 1157 / 1366, 557 / 768  # botón de disparo derecho
-    dpad = new_control("dpad", 228 / 1366, 578 / 768)
+    aim["fire_x"], aim["fire_y"] = at(1157, 557)          # botón de disparo derecho
+    dpad = new_control("dpad", *at(228, 578))
     dpad["radius"] = 0.108
+    if not layout.same_shape(w, h):                       # los radios son fracción de la altura
+        k = layout.unit(w, h) * layout.BASE_H / h
+        dpad["radius"], dpad["radius1"] = dpad["radius"] * k, dpad["radius1"] * k
     controls = [
         dpad,
         aim,

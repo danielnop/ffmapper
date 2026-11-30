@@ -115,7 +115,7 @@ class PanelMixin:
             self.move_panel(self.panel.get_margin_start(), self.panel.get_margin_top())
 
     def reset_default(self):
-        d = P.default_profile()
+        d = P.default_profile(self.eng.AW, self.eng.AH)
         self.work["controls"] = d["controls"]
         self.selected = None
         self.capture = None

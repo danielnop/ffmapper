@@ -1,13 +1,14 @@
 """Dónde puede apoyarse y moverse el dedo de la cámara sin tocar ningún botón."""
 import math
 
+from . import layout
 from . import profile as P
 
 
 class CameraMixin:
     # botones del HUD que no son controles del perfil pero que el dedo de la cámara no debe pisar
     # (sacados del HUD real del jugador, en píxeles de 1366x768)
-    EXTRA_OBSTACLES = [(x / 1366, y / 768) for x, y in [
+    EXTRA_OBSTACLES = [
         (870, 272),                                   # chat rápido
         (253, 25), (253, 82), (313, 82), (253, 138), (311, 138), (253, 193), (313, 205),  # iconos arriba-izq
         (330, 330), (470, 405), (457, 665),           # disparo izq., cambiar, evento
@@ -16,12 +17,19 @@ class CameraMixin:
         (910, 270),                                   # marcador de mapa
         (1150, 75), (1320, 75),                       # panel del arma
         (757, 688), (795, 688), (827, 688),           # iconos de habilidades
-    ]]
+    ]
+    # Todas las distancias de aquí son píxeles de 1366x768: se escalan con px()
     TOP_BAR = 60                                      # la barra superior del HUD
     # En Free Fire, tocar en la mitad IZQUIERDA activa el joystick de movimiento (aparece donde
     # tocas). El dedo de la cámara debe quedarse siempre en la mitad derecha.
     # Con margen de sobra (x >= 844 en 1366): debe coincidir con MIN_X_FRAC de FFInject.java.
     RIGHT_HALF_MARGIN = 161
+
+    def px(self, n):
+        return n * layout.unit(self.AW, self.AH)
+
+    def _cam_min_x(self):
+        return self.AW / 2 + self.RIGHT_HALF_MARGIN * self.AW / layout.BASE_W
 
     def _obstacles(self):
         pts = []
@@ -34,13 +42,15 @@ class CameraMixin:
                 pts += [(px, py), (px + r, py), (px - r, py), (px, py + r), (px, py - r)]
             elif c["type"] == "aim":
                 pts.append(self.apos(c, "fire_x", "fire_y"))
-        pts += [(x * self.AW, y * self.AH) for x, y in self.EXTRA_OBSTACLES]
+        fr = [layout.fraction(x, y, self.AW, self.AH) for x, y in self.EXTRA_OBSTACLES]
+        pts += [(x * self.AW, y * self.AH) for x, y in fr]
         return pts
 
-    def _shrink(self, cx, cy, hw, hh, pts, M=45):
+    def _shrink(self, cx, cy, hw, hh, pts):
+        M, edge = self.px(45), self.px(8)
         x0, x1, y0, y1 = cx - hw, cx + hw, cy - hh, cy + hh
-        x0, y0 = max(x0, self.AW / 2 + self.RIGHT_HALF_MARGIN), max(y0, self.TOP_BAR)
-        x1, y1 = min(x1, self.AW - 8), min(y1, self.AH - 8)
+        x0, y0 = max(x0, self._cam_min_x()), max(y0, self.px(self.TOP_BAR))
+        x1, y1 = min(x1, self.AW - edge), min(y1, self.AH - edge)
         for _ in range(3):
             for px, py in pts:
                 if x0 - M < px < x1 + M and y0 - M < py < y1 + M:
@@ -73,29 +83,31 @@ class CameraMixin:
         z = self._shrink(cx, cy, hw, hh, pts)
         if self.DEBUG:
             self.log(f"DBG zona pedida -> x {z[0]:.0f}-{z[1]:.0f} y {z[2]:.0f}-{z[3]:.0f}")
-        if (z[1] - z[0]) < 120 or (z[3] - z[2]) < 220:
+        if (z[1] - z[0]) < self.px(120) or (z[3] - z[2]) < self.px(220):
             best = z
-            for gx in range(int(self.AW / 2) + 40, 1300, 20):
-                for gy in range(150, 560, 30):
+            for gx in range(int(self.AW / 2) + round(self.px(40)), int(self.AW - self.px(66)), round(self.px(20)) or 1):
+                for gy in range(round(self.px(150)), int(self.AH - self.px(208)), round(self.px(30)) or 1):
                     cand = self._shrink(gx, gy, hw, hh, pts)
                     if area(cand) > area(best) * 1.02:
                         best = cand
             z = best
         x0, x1, y0, y1 = z
-        if x1 - x0 < 60 or y1 - y0 < 60:   # no cabe nada: zona mínima en el centro pedido
-            cx = max(cx, self.AW / 2 + self.RIGHT_HALF_MARGIN + 30)
-            x0, x1, y0, y1 = cx - 30, cx + 30, cy - 30, cy + 30
+        half = self.px(30)
+        if x1 - x0 < 2 * half or y1 - y0 < 2 * half:   # no cabe nada: zona mínima en el centro pedido
+            cx = max(cx, self._cam_min_x() + half)
+            x0, x1, y0, y1 = cx - half, cx + half, cy - half, cy + half
         return (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2
 
     def cam_press_points(self, margin=90, fire_margin=110):
         """Puntos de la mitad derecha lejos de todos los botones, donde el dedo de la cámara
         puede apoyarse. Android elige en cada apoyo el que deja más recorrido según el giro."""
-        obs = [(x, y, margin) for x, y in self._obstacles()]
+        obs = [(x, y, self.px(margin)) for x, y in self._obstacles()]
         aim = self.aim_ctrl()
-        obs.append((*self.apos(aim, "fire_x", "fire_y"), fire_margin))
+        obs.append((*self.apos(aim, "fire_x", "fire_y"), self.px(fire_margin)))
         pts = []
-        for x in range(int(self.AW / 2 + self.RIGHT_HALF_MARGIN + 6), int(self.AW - 20), 20):
-            for y in range(self.TOP_BAR + 10, int(self.AH - 20), 20):
+        step = round(self.px(20)) or 1
+        for x in range(int(self._cam_min_x() + self.px(6)), int(self.AW - self.px(20)), step):
+            for y in range(round(self.px(self.TOP_BAR + 10)), int(self.AH - self.px(20)), step):
                 if all(math.hypot(x - ox, y - oy) >= m for ox, oy, m in obs):
                     pts.append((x, y))
         return pts
@@ -113,8 +125,8 @@ class CameraMixin:
         if band:
             return max(band, key=lambda p: (p[0], -abs(p[1] - y)))
         aim = self.aim_ctrl()
-        ok = (all(math.hypot(x - ox, y - oy) >= 90 for ox, oy in self._obstacles())
-              and math.dist((x, y), self.apos(aim, "fire_x", "fire_y")) >= 110)
+        ok = (all(math.hypot(x - ox, y - oy) >= self.px(90) for ox, oy in self._obstacles())
+              and math.dist((x, y), self.apos(aim, "fire_x", "fire_y")) >= self.px(110))
         if ok or not pts:
             return (x, y) if ok else None
         return min(pts, key=lambda p: math.dist(p, (x, y)))

@@ -24,11 +24,13 @@ otra pantalla u otro HUD.
 - `adb` conectado al Android de Droidloom. **Si tienes más de un dispositivo (por ejemplo, un
   móvil por USB), indica cuál con `FFMAPPER_ADB_SERIAL`**: si no, usa el primero de `adb devices` y los
   toques podrían ir al móvil.
-- Python 3 con `evdev`, PyGObject y pycairo; GTK 4 y `gtk4-layer-shell`.
-- Para instalar: un JDK y `d8` (Android SDK Build Tools; se busca en `PATH` y en `/opt/android-sdk`, o usa
-  `BUILD_TOOLS=/ruta/a/build-tools/versión`).
-- Permiso para leer `/dev/input/event*` y escribir en `/dev/uinput`. Ojo: un programa con esos permisos
-  puede leer todo lo que escribes.
+- Python 3 con `evdev`, PyGObject y pycairo; GTK 4 y `gtk4-layer-shell`. **No hace falta Java ni el SDK de Android.**
+- Permiso para usar el teclado, el ratón y `/dev/uinput` (mira [Permisos](#permisos)).
+
+En Arch o CachyOS, lo que usa el mapeador (Droidloom y Free Fire se instalan aparte):
+```
+sudo pacman -S --needed git android-tools python python-evdev python-gobject python-cairo gtk4 gtk4-layer-shell
+```
 
 ## Instalar
 ```
@@ -36,9 +38,45 @@ git clone https://github.com/danielnop/ffmapper.git
 cd ffmapper
 ./install.sh
 ```
-Se instala en `~/.local`, sin root. Para desinstalar, borra `~/.local/share/ffmapper`,
-`~/.local/bin/ffmapper` y `~/.local/share/applications/ffmapper-freefire.desktop` (y tu perfil,
-`~/.config/ffmapper`, si tampoco lo quieres).
+`install.sh` es la forma de instalar **el mapeador** (no instala Droidloom, Free Fire ni paquetes del
+sistema). No usa root, y si falta algo lo dice antes de cambiar nada:
+1. Comprueba los requisitos.
+2. Detecta la resolución de tu pantalla principal en KDE. Si no puede, te la pregunta.
+3. Prepara el mapeo para esa resolución. **Si ya tienes un mapeo, no lo toca.**
+4. Instala el programa en `~/.local` y añade **Free Fire (Mapeador)** al menú de aplicaciones de KDE.
+
+| Opción | Para qué sirve |
+|---|---|
+| `--resolucion 1920x1080` | Elegir la resolución (por ejemplo, si juegas en otra pantalla) al crear el mapeo |
+| `--nuevo-mapeo` | Rehacer el mapeo para tu pantalla; guarda una copia del anterior |
+| `--compilar` | Compilar el componente de Android (necesita un JDK y `d8` de Android SDK Build Tools, en `PATH`, en `/opt/android-sdk` o en `BUILD_TOOLS=/ruta`) |
+| `--desinstalar` | Quitar el programa y el acceso del menú; conserva tu mapeo |
+
+**Actualizar:** cierra el juego y el mapeador, y ejecuta `git pull` y `./install.sh` en la carpeta del
+repositorio.
+
+### Resolución y HUD
+Juega a pantalla completa. El mapeo de partida se midió en 1366x768 con un HUD personalizado:
+- **16:9** (1280x720, 1600x900, 1920x1080, 2560x1440, 3840x2160...): se usan las mismas posiciones relativas.
+- **Otras** (16:10, 4:3, 21:9...): cada botón se coloca según su borde más cercano. Es **aproximado**.
+
+El instalador conoce tu pantalla, no tu HUD. **La primera vez, pulsa `/` y coloca cada control sobre su
+botón**, sobre todo el de disparo. Las distancias de seguridad de la cámara se ajustan al tamaño
+del juego, pero la zona muerta y otras medidas de Android siguen siendo las de 1366x768: **en otras
+resoluciones el apuntado no está probado en el juego**. Si cambias de pantalla, usa `--nuevo-mapeo`.
+
+### Permisos
+El mapeador lee `/dev/input/event*` y escribe en `/dev/uinput`. `install.sh` avisa si faltan permisos, pero
+no los cambia. **Ojo: con ellos, cualquier programa de tu usuario puede leer todo lo que escribes,
+contraseñas incluidas.** Si lo aceptas, esta es una forma habitual de darlos (sólo se ha usado el grupo
+`input` en el equipo de pruebas; la regla de `uinput` no está probada en otros):
+```
+sudo usermod -aG input "$USER"
+echo 'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"' | sudo tee /etc/udev/rules.d/99-ffmapper-uinput.rules
+echo uinput | sudo tee /etc/modules-load.d/ffmapper-uinput.conf
+```
+Después, reinicia el PC. Para quitarlos, borra esos dos archivos y ejecuta
+`sudo gpasswd -d "$USER" input` (si nada más necesita ese grupo).
 
 ## Uso
 - Abrir: «Free Fire (Mapeador)» en el menú de aplicaciones, o `ffmapper`.
@@ -108,6 +146,7 @@ ratón/teclado ─evdev─► engine.py ─► fire.py (estados) ─► injector
   - `devices.py`: teclados, ratones y touchpads (detección, captura, lectura). El teclado sólo se captura
     con Free Fire enfocado (lo no asignado se reenvía por un teclado virtual) y el ratón sólo en modo disparo.
   - `keyboard.py`, `mouse.py`: qué hace cada tecla, botón y movimiento. `controls.py`: controles → toques.
+  - `layout.py`: posiciones para cada resolución. `screen.py`: detectar la pantalla al instalar.
   - `camera.py`: dónde puede apoyarse el dedo de la cámara. `pointer.py`: centrar el cursor.
   - `scheduler.py`: tareas programadas. `recording.py`: grabador de diagnóstico. `fingers.py`: números de dedo.
   - Hilos: lectura, tareas programadas y avisos del inyector; todos usan el mismo cerrojo.
@@ -173,7 +212,17 @@ juego real. `test_dead_zone_still_compensated_after_short_fast_move` depende de 
 vez en cuando (1 de cada 6 veces en una comprobación pequeña) por un desvío lateral de algo más de 1 px.
 
 Perfil: `~/.config/ffmapper/freefire.json` (al pasar a la versión 2 se guarda `freefire.json.v1.bak`).
-Reinstalar: `./install.sh`.
+
+### Componente de Android ya compilado
+`android/ffmapper.dex` se compila de `android/FFInject.java`, y `android/prebuilt.sha256` guarda la suma de los
+dos. `install.sh` no lo instala si alguna no coincide. Eso detecta archivos mezclados o sin actualizar; no
+sustituye a revisar el código: si prefieres no usar un binario, usa `./install.sh --compilar`. Si cambias el `.java`, compílalo
+y actualiza el `.dex` y las sumas:
+```
+mkdir /tmp/ff && javac --release 11 -d /tmp/ff android/FFInject.java
+d8 --min-api 30 --output /tmp/ff /tmp/ff/*.class && cp /tmp/ff/classes.dex android/ffmapper.dex
+(cd android && sha256sum FFInject.java ffmapper.dex > prebuilt.sha256)
+```
 
 ## Licencia
 Copyright (C) 2026 danielnop
