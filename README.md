@@ -176,5 +176,9 @@ Perfil: `~/.config/ffmapper/freefire.json` (al pasar a la versión 2 se guarda `
 Reinstalar: `./install.sh`.
 
 ## Licencia
-[MIT](LICENSE): puedes usar, modificar y compartir el código si conservas el aviso de autor. Se ofrece
-sin garantía.
+Copyright (C) 2026 danielnop
+
+ffmapper es software libre: puedes usarlo, modificarlo y distribuirlo según la
+[Licencia Pública General de GNU, versión 3](LICENSE) (`GPL-3.0-only`). Si distribuyes el programa o una
+versión modificada, debes ofrecer también su código fuente con esta misma licencia. Se ofrece **SIN
+NINGUNA GARANTÍA**. Este resumen no sustituye al texto de la licencia.
