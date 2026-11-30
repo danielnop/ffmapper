@@ -174,3 +174,7 @@ vez en cuando (1 de cada 6 veces en una comprobación pequeña) por un desvío l
 
 Perfil: `~/.config/ffmapper/freefire.json` (al pasar a la versión 2 se guarda `freefire.json.v1.bak`).
 Reinstalar: `./install.sh`.
+
+## Licencia
+[MIT](LICENSE): puedes usar, modificar y compartir el código si conservas el aviso de autor. Se ofrece
+sin garantía.
